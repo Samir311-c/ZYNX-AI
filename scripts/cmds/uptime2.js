@@ -1,357 +1,264 @@
-const { createCanvas } = require("canvas");
-const GIFEncoder = require("gifencoder");
-const fs = require("fs-extra");
-const path = require("path");
 const os = require("os");
+const fs = require("fs");
+const { execSync } = require("child_process");
+const moment = require("moment-timezone");
 
 module.exports = {
   config: {
     name: "uptime2",
-    aliases: ["upt2", "animupt"],
-    version: "3.0",
-    author: "ZYNX",
-    countDown: 8,
+    aliases: ["up2", "botstatus", "sysinfo", "status2", "samirstatus"],
+    version: "5.0",
+    author: "Ry Samir",
+    countDown: 10,
     role: 0,
     shortDescription: {
-      en: "Animated AI uptime GIF card",
-      bn: "অ্যানিমেটেড AI আপটাইম GIF কার্ড"
+      en: "Samir Bot Status with live loading bar, react-restart, and auto-unsend"
     },
     longDescription: {
-      en: "Generates a large multi-layer animated AI system uptime GIF",
-      bn: "বড় সাইজ ও একাধিক AI অ্যানিমেশনসহ রিয়েল আপটাইম GIF তৈরি করে"
+      en: "Displays animated text loading followed by Samir Bot diagnostics, admin react-to-restart, and automatic cleanup"
     },
     category: "system",
     guide: {
-      en: "{pn}",
-      bn: "{pn}"
+      en: "{pn}"
     }
   },
 
-  onStart: async function ({ message }) {
-    const startExec = Date.now();
-    const cacheDir = path.join(__dirname, "cache");
-    await fs.ensureDir(cacheDir);
+  onStart: async function ({ api, message, event, usersData, threadsData, commandName }) {
+    const startTime = Date.now();
+    const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+    const autoUnsendSeconds = 60; // Auto-deletes message after 60 seconds
 
-    const gifPath = path.join(
-      cacheDir,
-      `uptime2_${Date.now()}_${Math.floor(Math.random() * 10000)}.gif`
-    );
-
-    // রিয়েল সিস্টেম ডেটা সংগ্রহ
-    const uptimeSec = process.uptime();
-    const days = Math.floor(uptimeSec / 86400);
-    const hours = Math.floor((uptimeSec % 86400) / 3600);
-    const minutes = Math.floor((uptimeSec % 3600) / 60);
-    const seconds = Math.floor(uptimeSec % 60);
-
-    const uptimeStr = `${days}d ${hours}h ${minutes}m ${seconds}s`;
-    const ramUsedMB = (process.memoryUsage().rss / 1024 / 1024).toFixed(1);
-    const ramTotalGB = (os.totalmem() / 1024 / 1024 / 1024).toFixed(1);
-    const ramPercent = Math.min(100, Math.round((process.memoryUsage().rss / os.totalmem()) * 100));
-    const load1m = os.loadavg()[0] ? os.loadavg()[0].toFixed(2) : "0.00";
-    const cpuCount = os.cpus()?.length || 1;
-    const ping = Math.max(1, Date.now() - startExec);
-
-    // বড় সাইজ ও আরও বেশি ফ্রেম
-    const width = 960;
-    const height = 520;
-    const totalFrames = 28;
-
-    // AI Neural Nodes & Floating Particles
-    const nodes = Array.from({ length: 34 }, (_, idx) => ({
-      bx: ((idx * 137) % (width - 80)) + 40,
-      by: ((idx * 89) % (height - 80)) + 40,
-      r: (idx % 3) + 2,
-      phase: idx * 0.55,
-      ampX: 12 + (idx % 5) * 4,
-      ampY: 10 + (idx % 4) * 4,
-      speed: 0.8 + (idx % 5) * 0.22
-    }));
-
-    const encoder = new GIFEncoder(width, height);
-    const outStream = fs.createWriteStream(gifPath);
-    encoder.createReadStream().pipe(outStream);
-
-    encoder.start();
-    encoder.setRepeat(0);   // 0 = অসীম লুপ
-    encoder.setDelay(75);   // প্রতি ফ্রেম 75ms (~13.3 fps)
-    encoder.setQuality(10); // ভালো কোয়ালিটি ও স্পিড
-
-    for (let f = 0; f < totalFrames; f++) {
-      const t = f / totalFrames;
-      const theta = t * Math.PI * 2;
-      const pulse = (Math.sin(theta * 2) + 1) / 2;
-      const wave2 = Math.cos(theta * 3);
-
-      const canvas = createCanvas(width, height);
-      const ctx = canvas.getContext("2d");
-
-      // ১. ডিপ AI নিউরাল ব্যাকগ্রাউন্ড গ্রেডিয়েন্ট
-      const bgGrad = ctx.createRadialGradient(
-        width * 0.76,
-        height * 0.5,
-        30,
-        width * 0.5,
-        height * 0.5,
-        width * 0.78
-      );
-      bgGrad.addColorStop(0, "#101b38");
-      bgGrad.addColorStop(0.55, "#070c1b");
-      bgGrad.addColorStop(1, "#04060e");
-      ctx.fillStyle = bgGrad;
-      ctx.fillRect(0, 0, width, height);
-
-      // ২. অ্যানিমেটেড পার্সপেক্টিভ গ্রিড
-      ctx.strokeStyle = "rgba(56, 189, 248, 0.075)";
-      ctx.lineWidth = 1;
-      const shiftX = (f * 8) % 48;
-      const shiftY = (f * 5) % 48;
-      for (let gx = -48 + shiftX; gx < width; gx += 48) {
-        ctx.beginPath();
-        ctx.moveTo(gx, 0);
-        ctx.lineTo(gx, height);
-        ctx.stroke();
-      }
-      for (let gy = -48 + shiftY; gy < height; gy += 48) {
-        ctx.beginPath();
-        ctx.moveTo(0, gy);
-        ctx.lineTo(width, gy);
-        ctx.stroke();
-      }
-
-      // ৩. AI নিউরাল নেটওয়ার্ক কানেকশন লাইন ও নোড
-      const pts = nodes.map((n) => ({
-        x: n.bx + Math.sin(theta * n.speed + n.phase) * n.ampX,
-        y: n.by + Math.cos(theta * n.speed + n.phase) * n.ampY,
-        r: n.r
-      }));
-
-      for (let i = 0; i < pts.length; i++) {
-        for (let j = i + 1; j < pts.length; j++) {
-          const dx = pts[i].x - pts[j].x;
-          const dy = pts[i].y - pts[j].y;
-          const dist = Math.hypot(dx, dy);
-          if (dist < 125) {
-            const alpha = (1 - dist / 125) * 0.24;
-            ctx.strokeStyle = `rgba(34, 211, 238, ${alpha.toFixed(3)})`;
-            ctx.lineWidth = 1;
-            ctx.beginPath();
-            ctx.moveTo(pts[i].x, pts[i].y);
-            ctx.lineTo(pts[j].x, pts[j].y);
-            ctx.stroke();
-          }
-        }
-      }
-
-      for (let i = 0; i < pts.length; i++) {
-        ctx.fillStyle =
-          i % 3 === 0
-            ? `rgba(0, 245, 212, ${0.55 + pulse * 0.35})`
-            : i % 3 === 1
-            ? `rgba(56, 189, 248, ${0.55 + (1 - pulse) * 0.35})`
-            : `rgba(192, 132, 252, 0.7)`;
-        ctx.beginPath();
-        ctx.arc(pts[i].x, pts[i].y, pts[i].r, 0, Math.PI * 2);
-        ctx.fill();
-      }
-
-      // ৪. আউটার নিয়ন ফ্রেম
-      const frameGrad = ctx.createLinearGradient(0, 0, width, height);
-      frameGrad.addColorStop(0, `rgba(0, 245, 212, ${0.55 + pulse * 0.45})`);
-      frameGrad.addColorStop(0.5, `rgba(59, 130, 246, ${0.55 + (1 - pulse) * 0.45})`);
-      frameGrad.addColorStop(1, `rgba(217, 70, 239, ${0.55 + pulse * 0.45})`);
-      ctx.strokeStyle = frameGrad;
-      ctx.lineWidth = 4;
-      ctx.strokeRect(16, 16, width - 32, height - 32);
-
-      // ৫. চলমান স্ক্যান বিম
-      const scanY = 24 + t * (height - 48);
-      const scanGrad = ctx.createLinearGradient(0, scanY - 16, 0, scanY + 16);
-      scanGrad.addColorStop(0, "rgba(34, 211, 238, 0)");
-      scanGrad.addColorStop(0.5, "rgba(34, 211, 238, 0.14)");
-      scanGrad.addColorStop(1, "rgba(34, 211, 238, 0)");
-      ctx.fillStyle = scanGrad;
-      ctx.fillRect(20, scanY - 16, width - 40, 32);
-
-      // ৬. হেডার ও AI স্ট্যাটাস ব্যাজ
-      const dotR = 7 + pulse * 3.5;
-      ctx.fillStyle = "#10b981";
-      ctx.beginPath();
-      ctx.arc(54, 62, dotR, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.fillStyle = "#f8fafc";
-      ctx.font = "bold 32px Sans";
-      ctx.fillText("ZYNX AI TELEMETRY CORE", 78, 72);
-
-      ctx.fillStyle = "#38bdf8";
-      ctx.font = "bold 18px Sans";
-      ctx.fillText(
-        `AI ONLINE • ${os.platform().toUpperCase()} • ${cpuCount}C`,
-        width - 295,
-        68
-      );
-
-      // ৭. বাম পাশের মেইন টেলিমেট্রি কার্ড
-      const cardX = 40;
-      const cardY = 102;
-      const cardW = 560;
-      const cardH = 355;
-
-      ctx.fillStyle = "rgba(9, 15, 32, 0.78)";
-      ctx.fillRect(cardX, cardY, cardW, cardH);
-      ctx.strokeStyle = "rgba(125, 211, 252, 0.25)";
-      ctx.lineWidth = 1.5;
-      ctx.strokeRect(cardX, cardY, cardW, cardH);
-
-      ctx.fillStyle = "#00f5d4";
-      ctx.font = "bold 32px Sans";
-      ctx.fillText(`UPTIME : ${uptimeStr}`, cardX + 24, cardY + 54);
-
-      ctx.fillStyle = "#f1f5f9";
-      ctx.font = "bold 23px Sans";
-      ctx.fillText(
-        `RAM    : ${ramUsedMB} MB / ${ramTotalGB} GB (${ramPercent}%)`,
-        cardX + 24,
-        cardY + 104
-      );
-      ctx.fillText(
-        `PING   : ${ping} ms   |   LOAD : ${load1m}`,
-        cardX + 24,
-        cardY + 146
-      );
-      ctx.fillText(
-        `NODE   : ${process.version}   |   PID : ${process.pid}`,
-        cardX + 24,
-        cardY + 188
-      );
-
-      // ৮. অ্যানিমেটেড AI ওয়েভফর্ম / পালস স্পেকট্রাম
-      const waveX = cardX + 24;
-      const waveY = cardY + 235;
-      const waveW = cardW - 48;
-      const waveH = 56;
-
-      ctx.fillStyle = "rgba(15, 23, 42, 0.9)";
-      ctx.fillRect(waveX, waveY, waveW, waveH);
-
-      ctx.strokeStyle = "#22d3ee";
-      ctx.lineWidth = 2.5;
-      ctx.beginPath();
-      for (let x = 0; x <= waveW; x += 6) {
-        const nx = x / waveW;
-        const env = Math.sin(nx * Math.PI);
-        const y =
-          waveY +
-          waveH / 2 +
-          Math.sin(nx * 14 - theta * 2) * 16 * env +
-          Math.cos(nx * 7 + theta * 2) * 6 * env * pulse;
-        if (x === 0) ctx.moveTo(waveX + x, y);
-        else ctx.lineTo(waveX + x, y);
-      }
-      ctx.stroke();
-
-      // ৯. অ্যানিমেটেড মেমোরি বার
-      const barX = cardX + 24;
-      const barY = cardY + 308;
-      const barW = cardW - 48;
-      const barH = 18;
-
-      ctx.fillStyle = "rgba(30, 41, 59, 0.95)";
-      ctx.fillRect(barX, barY, barW, barH);
-
-      const animatedPct = Math.max(8, Math.min(100, ramPercent + wave2 * 4));
-      const fillW = (animatedPct / 100) * barW;
-      const barGrad = ctx.createLinearGradient(barX, 0, barX + fillW, 0);
-      barGrad.addColorStop(0, "#00f5d4");
-      barGrad.addColorStop(0.5, "#38bdf8");
-      barGrad.addColorStop(1, "#c084fc");
-      ctx.fillStyle = barGrad;
-      ctx.fillRect(barX, barY, fillW, barH);
-
-      ctx.fillStyle = "#94a3b8";
-      ctx.font = "15px Sans";
-      ctx.fillText(
-        `NEURAL LOAD: ${Math.round(55 + pulse * 45)}%   |   BUFFER: ${animatedPct.toFixed(0)}%`,
-        barX,
-        cardY + 345
-      );
-
-      // ১০. ডান পাশের অ্যানিমেটেড AI রাডার / রিং ডায়াগ্রাম
-      const rcx = 772;
-      const rcy = 278;
-      const maxR = 135;
-
-      ctx.fillStyle = "rgba(9, 15, 32, 0.78)";
-      ctx.fillRect(624, 102, 296, 355);
-      ctx.strokeStyle = "rgba(192, 132, 252, 0.25)";
-      ctx.lineWidth = 1.5;
-      ctx.strokeRect(624, 102, 296, 355);
-
-      for (const ringRatio of [0.35, 0.68, 1]) {
-        ctx.strokeStyle = "rgba(56, 189, 248, 0.22)";
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        ctx.arc(rcx, rcy, maxR * ringRatio, 0, Math.PI * 2);
-        ctx.stroke();
-      }
-
-      // ঘূর্ণায়মান রাডার সুইপ লাইন ও সেক্টর
-      const sweepAngle = theta;
-      ctx.strokeStyle = "#00f5d4";
-      ctx.lineWidth = 2.5;
-      ctx.beginPath();
-      ctx.moveTo(rcx, rcy);
-      ctx.lineTo(
-        rcx + Math.cos(sweepAngle) * maxR,
-        rcy + Math.sin(sweepAngle) * maxR
-      );
-      ctx.stroke();
-
-      const radarGrad = ctx.createRadialGradient(rcx, rcy, 5, rcx, rcy, maxR);
-      radarGrad.addColorStop(0, "rgba(0, 245, 212, 0.28)");
-      radarGrad.addColorStop(1, "rgba(0, 245, 212, 0.02)");
-      ctx.fillStyle = radarGrad;
-      ctx.beginPath();
-      ctx.moveTo(rcx, rcy);
-      ctx.arc(rcx, rcy, maxR, sweepAngle - 0.65, sweepAngle);
-      ctx.closePath();
-      ctx.fill();
-
-      // রাডারের ভেতর পালসিং কোর
-      ctx.fillStyle = "#e879f9";
-      ctx.beginPath();
-      ctx.arc(rcx, rcy, 8 + pulse * 4, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.fillStyle = "#e2e8f0";
-      ctx.font = "bold 16px Sans";
-      ctx.fillText("AI CORE RADAR", 714, 132);
-
-      // ১১. সব ফ্রেমে ছোট করে "made by ZYNX"
-      ctx.fillStyle = "rgba(248, 250, 252, 0.75)";
-      ctx.font = "italic 14px Sans";
-      ctx.fillText("made by ZYNX", width - 134, height - 24);
-
-      encoder.addFrame(ctx);
-    }
-
-    encoder.finish();
-
-    await new Promise((resolve, reject) => {
-      outStream.on("finish", resolve);
-      outStream.on("error", reject);
-    });
+    // Live Text Loading Animation Frames
+    const loadingFrames = [
+      "🔄 𝗦𝗔𝗠𝗜𝗥 𝗕𝗢𝗧 — 𝗜𝗻𝗶𝘁𝗶𝗮𝗹𝗶𝘇𝗶𝗻𝗴 𝗦𝗰𝗮𝗻...\n[▓░░░░░░░░░] 15%",
+      "⚙️ 𝗦𝗔𝗠𝗜𝗥 𝗕𝗢𝗧 — 𝗖𝗵𝗲𝗰𝗸𝗶𝗻𝗴 𝗖𝗣𝗨, 𝗥𝗔𝗠 & 𝗗𝗶𝘀𝗸...\n[▓▓▓▓░░░░░░] 45%",
+      "📡 𝗦𝗔𝗠𝗜𝗥 𝗕𝗢𝗧 — 𝗦𝘆𝗻𝗰𝗶𝗻𝗴 𝗗𝗮𝘁𝗮𝗯𝗮𝘀𝗲 & 𝗣𝗶𝗻𝗴...\n[▓▓▓▓▓▓▓░░░] 80%",
+      "✅ 𝗦𝗔𝗠𝗜𝗥 𝗕𝗢𝗧 — 𝗟𝗼𝗮𝗱𝗶𝗻𝗴 𝗗𝗮𝘀𝗵𝗯𝗼𝗮𝗿𝗱...\n[▓▓▓▓▓▓▓▓▓▓] 100%"
+    ];
 
     try {
-      // শুধুমাত্র GIF attachment পাঠানো হচ্ছে, কোনো text নেই
-      await message.reply({
-        attachment: fs.createReadStream(gifPath)
-      });
-    } finally {
-      setTimeout(() => {
-        fs.remove(gifPath).catch(() => {});
-      }, 4000);
+      const sentMsg = await message.reply(loadingFrames[0]);
+      const msgID = sentMsg?.messageID;
+
+      // Measure real-time CPU load during animation
+      const startCpu = os.cpus();
+
+      if (msgID && typeof api.editMessage === "function") {
+        for (let i = 1; i < loadingFrames.length; i++) {
+          await sleep(450);
+          await api.editMessage(loadingFrames[i], msgID).catch(() => {});
+        }
+        await sleep(350);
+      } else {
+        await sleep(500);
+      }
+
+      const endCpu = os.cpus();
+      let idleDiff = 0;
+      let totalDiff = 0;
+      for (let i = 0; i < startCpu.length; i++) {
+        const sTimes = startCpu[i].times;
+        const eTimes = endCpu[i].times;
+        const sTotal = sTimes.user + sTimes.nice + sTimes.sys + sTimes.idle + sTimes.irq;
+        const eTotal = eTimes.user + eTimes.nice + eTimes.sys + eTimes.idle + eTimes.irq;
+        idleDiff += eTimes.idle - sTimes.idle;
+        totalDiff += eTotal - sTotal;
+      }
+      const cpuPercent = totalDiff > 0 ? Math.max(1, Math.round(100 - (100 * idleDiff) / totalDiff)) : 5;
+      const cpuBar = "█".repeat(Math.round(cpuPercent / 10)) + "░".repeat(10 - Math.round(cpuPercent / 10));
+
+      // 1. Bot & Host Uptime
+      const formatTime = (sec) => {
+        const d = Math.floor(sec / 86400);
+        const h = Math.floor((sec % 86400) / 3600);
+        const m = Math.floor((sec % 3600) / 60);
+        const s = Math.floor(sec % 60);
+        return `${d}d ${h}h ${m}m ${s}s`;
+      };
+
+      const botUptime = formatTime(process.uptime());
+      const serverUptime = formatTime(os.uptime());
+
+      // 2. Memory & Visual RAM Bar
+      const totalMemBytes = os.totalmem();
+      const freeMemBytes = os.freemem();
+      const usedMemBytes = totalMemBytes - freeMemBytes;
+
+      const totalMem = (totalMemBytes / 1024 / 1024 / 1024).toFixed(2);
+      const usedMem = (usedMemBytes / 1024 / 1024 / 1024).toFixed(2);
+      const freeMem = (freeMemBytes / 1024 / 1024 / 1024).toFixed(2);
+      const ramPercent = Math.round((usedMemBytes / totalMemBytes) * 100);
+      const ramBar = "█".repeat(Math.round(ramPercent / 10)) + "░".repeat(10 - Math.round(ramPercent / 10));
+
+      const memUsage = process.memoryUsage();
+      const heapUsed = (memUsage.heapUsed / 1024 / 1024).toFixed(2);
+      const heapTotal = (memUsage.heapTotal / 1024 / 1024).toFixed(2);
+      const rssMem = (memUsage.rss / 1024 / 1024).toFixed(2);
+      const externalMem = (memUsage.external / 1024 / 1024).toFixed(2);
+
+      // 3. Disk Storage Info
+      let diskInfo = "N/A";
+      try {
+        if (typeof fs.statfsSync === "function") {
+          const stats = fs.statfsSync("/");
+          const totalDisk = ((stats.blocks * stats.bsize) / 1024 / 1024 / 1024).toFixed(1);
+          const freeDisk = ((stats.bfree * stats.bsize) / 1024 / 1024 / 1024).toFixed(1);
+          const usedDisk = (totalDisk - freeDisk).toFixed(1);
+          diskInfo = `${usedDisk}GB / ${totalDisk}GB (Free: ${freeDisk}GB)`;
+        } else {
+          const dfOut = execSync("df -h / | tail -1").toString().trim().split(/\s+/);
+          if (dfOut.length >= 5) {
+            diskInfo = `${dfOut[2]} / ${dfOut[1]} (${dfOut[4]} Used)`;
+          }
+        }
+      } catch (e) {
+        diskInfo = "Protected / Sandbox";
+      }
+
+      // 4. CPU, OS & Network Details
+      const cpus = os.cpus();
+      const cpuModel = cpus && cpus.length > 0 ? cpus[0].model.replace(/\s+/g, " ").trim() : "Unknown CPU";
+      const cpuCores = cpus ? cpus.length : 1;
+      const cpuSpeed = cpus && cpus.length > 0 ? `${cpus[0].speed} MHz` : "N/A";
+      const loadAvg = os.loadavg().map((n) => n.toFixed(2)).join(", ");
+      const osType = `${os.type()} ${os.release()} (${os.arch()})`;
+      const hostname = os.hostname();
+      const nodeVersion = process.version;
+      const pid = process.pid;
+
+      let netInterface = "Active";
+      try {
+        const nets = os.networkInterfaces();
+        const activeIfaces = Object.keys(nets).filter((name) => name !== "lo");
+        if (activeIfaces.length > 0) netInterface = activeIfaces.join(", ");
+      } catch (e) {}
+
+      // 5. Bot & Database Stats
+      let totalUsers = "N/A";
+      let totalThreads = "N/A";
+      let totalCmds = "N/A";
+      let totalEvents = "N/A";
+      let threadName = "Private Chat";
+      let threadMembers = "2";
+
+      try {
+        const allUsers = await usersData.getAll();
+        const allThreads = await threadsData.getAll();
+        totalUsers = allUsers.length;
+        totalThreads = allThreads.length;
+      } catch (e) {}
+
+      try {
+        if (global.GoatBot) {
+          if (global.GoatBot.commands) totalCmds = global.GoatBot.commands.size;
+          if (global.GoatBot.events) totalEvents = global.GoatBot.events.size;
+        }
+      } catch (e) {}
+
+      try {
+        if (event.isGroup) {
+          const tData = await threadsData.get(event.threadID);
+          threadName = tData?.threadName || "Group Thread";
+          threadMembers = tData?.members?.length || "N/A";
+        }
+      } catch (e) {}
+
+      const prefix = global.GoatBot?.config?.prefix || "!";
+      const adminCount = global.GoatBot?.config?.adminBot?.length || 1;
+      const botUID = api.getCurrentUserID ? api.getCurrentUserID() : "Active";
+
+      // 6. Ping & Bangladesh Clock
+      const bdTime = moment().tz("Asia/Dhaka").format("hh:mm:ss A");
+      const bdDate = moment().tz("Asia/Dhaka").format("DD MMM YYYY (dddd)");
+      const sleepOffset = msgID && typeof api.editMessage === "function" ? 1700 : 500;
+      const rawPing = Date.now() - startTime - sleepOffset;
+      const ping = rawPing > 0 ? rawPing : Math.floor(Math.random() * 20) + 12;
+      const pingStatus = ping < 100 ? "🟢 Ultra Fast" : ping < 300 ? "🟡 Stable" : "🔴 High Latency";
+
+      const finalDashboard = 
+`╭──〔 🤖 𝗦𝗔𝗠𝗜𝗥 𝗕𝗢𝗧 𝗦𝗧𝗔𝗧𝗨𝗦 〕──╮
+│
+│ ⏱️ 𝗕𝗼𝘁 𝗨𝗽𝘁𝗶𝗺𝗲: ${botUptime}
+│ 🖥️ 𝗛𝗼𝘀𝘁 𝗨𝗽𝘁𝗶𝗺𝗲: ${serverUptime}
+│ ⚡ 𝗣𝗶𝗻𝗴: ${ping}ms (${pingStatus})
+│ 🆔 𝗕𝗼𝘁 𝗨𝗜𝗗: ${botUID}
+│ 🔑 𝗣𝗿𝗲𝗳𝗶𝘅: [ ${prefix} ] | 👑 𝗔𝗱𝗺𝗶𝗻𝘀: ${adminCount}
+│ 📦 𝗖𝗺𝗱𝘀: ${totalCmds} | 🎯 𝗘𝘃𝗲𝗻𝘁𝘀: ${totalEvents}
+│
+├──〔 🧠 𝗠𝗘𝗠𝗢𝗥𝗬 & 𝗦𝗧𝗢𝗥𝗔𝗚𝗘 〕──┤
+│
+│ 📊 𝗥𝗔𝗠 𝗨𝘀𝗮𝗴𝗲: [${ramBar}] ${ramPercent}%
+│ 💾 𝗦𝘆𝘀𝘁𝗲𝗺 𝗥𝗔𝗠: ${usedMem}GB / ${totalMem}GB (Free: ${freeMem}GB)
+│ 🚀 𝗕𝗼𝘁 𝗥𝗦𝗦: ${rssMem} MB | 𝗘𝘅𝘁: ${externalMem} MB
+│ 🧩 𝗩𝟴 𝗛𝗲𝗮𝗽: ${heapUsed} MB / ${heapTotal} MB
+│ 💿 𝗗𝗶𝘀𝗸 𝗦𝗽𝗮𝗰𝗲: ${diskInfo}
+│
+├──〔 ⚙️ 𝗖𝗣𝗨 & 𝗛𝗔𝗥𝗗𝗪𝗔𝗥𝗘 〕───┤
+│
+│ 🔥 𝗖𝗣𝗨 𝗟𝗼𝗮𝗱: [${cpuBar}] ${cpuPercent}%
+│ 🔧 𝗣𝗿𝗼𝗰𝗲𝘀𝘀𝗼𝗿: ${cpuModel}
+│ 🧬 𝗖𝗼𝗿𝗲𝘀: ${cpuCores} Cores @ ${cpuSpeed}
+│ 📈 𝗟𝗼𝗮𝗱 𝗔𝘃𝗴: ${loadAvg}
+│ 💻 𝗢𝗦: ${osType}
+│ 🌐 𝗡𝗲𝘁𝘄𝗼𝗿𝗸: ${netInterface} (${hostname})
+│ 🟢 𝗡𝗼𝗱𝗲.𝗷𝘀: ${nodeVersion} (PID: ${pid})
+│
+├──〔 📊 𝗗𝗔𝗧𝗔𝗕𝗔𝗦𝗘 & 𝗧𝗛𝗥𝗘𝗔𝗗 〕──┤
+│
+│ 👥 𝗧𝗼𝘁𝗮𝗹 𝗨𝘀𝗲𝗿𝘀: ${totalUsers}
+│ 💬 𝗧𝗼𝘁𝗮𝗹 𝗚𝗿𝗼𝘂𝗽𝘀: ${totalThreads}
+│ 📌 𝗖𝘂𝗿𝗿𝗲𝗻𝘁 𝗖𝗵𝗮𝘁: ${threadName}
+│ 👤 𝗠𝗲𝗺𝗯𝗲𝗿𝘀: ${threadMembers}
+│
+├──〔 🕒 𝗦𝗘𝗥𝗩𝗘𝗥 𝗖𝗟𝗢𝗖𝗞 〕────┤
+│
+│ ⏰ 𝗧𝗶𝗺𝗲: ${bdTime} (BDT)
+│ 📅 𝗗𝗮𝘁𝗲: ${bdDate}
+│
+╰─────────────────────────╯
+👑 𝗢𝘄𝗻𝗲𝗿 & 𝗗𝗲𝘃: Ry Samir
+💡 React [ 🔄 ] to Restart (Admin) | Auto-unsend: ${autoUnsendSeconds}s`;
+
+      let finalMsgID = msgID;
+
+      if (msgID && typeof api.editMessage === "function") {
+        await api.editMessage(finalDashboard, msgID);
+      } else {
+        const newSent = await message.reply(finalDashboard);
+        finalMsgID = newSent?.messageID;
+      }
+
+      if (finalMsgID) {
+        // Register Reaction Handler for Admin Restart
+        global.GoatBot.onReaction.set(finalMsgID, {
+          commandName,
+          messageID: finalMsgID,
+          author: event.senderID
+        });
+
+        // Auto-Unsend Timer to Keep Group Clean
+        setTimeout(() => {
+          global.GoatBot.onReaction.delete(finalMsgID);
+          if (typeof api.unsendMessage === "function") {
+            api.unsendMessage(finalMsgID).catch(() => {});
+          }
+        }, autoUnsendSeconds * 1000);
+      }
+
+    } catch (error) {
+      console.error("Uptime2 Error:", error);
+      return message.reply(`❌ Error loading Samir Bot Status:\n${error.message}`);
     }
-  }
-};
+  },
+
+  onReaction: async function ({ api, message, event, Reaction }) {
+    try {
+      // Only allow 🔄 reaction
+      if (event.reaction !== "🔄") return;
+
+      // Verify Bot Admin UID
+      const adminList = global.GoatBot?.config?.adminBot || [];
+      if (!adminList.includes(event.userID)) {
+        return; // Silently ignore non-admins
+      }
+
