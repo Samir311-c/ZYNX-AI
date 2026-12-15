@@ -1,206 +1,270 @@
-const axios = require("axios");
-const fs = require("fs-extra");
-const path = require("path");
 const os = require("os");
-const { createCanvas, loadImage } = require("canvas");
-const moment = require("moment-timezone");
+const fs = require("fs");
+const path = require("path");
 
 module.exports = {
   config: {
     name: "uptime3",
-    aliases: ["up3", "Uptime3"],
-    version: "22.1.0",
-    author: "ZYNX",
-    countDown: 5,
+    aliases: ["upt3"],
+    version: "5.0",
+    author: "Ry Samir",
+    countDown: 8,
     role: 0,
+    description: "Detailed bot uptime & server stats mixed with animated neon dashboard GIF",
     category: "system",
-    shortDescription: {
-      en: "Bot status & uptime card"
-    },
-    longDescription: {
-      en: "Admin: No Prefix (61588452928616) | User: With Prefix"
-    },
-    guide: {
-      en: "{pn}"
-    },
-    usePrefix: true
+    guide: "{pn}"
   },
 
-  onStart: async function ({ api, event }) {
-    return this.handleUptime({ api, event });
-  },
-
-  onChat: async function ({ api, event }) {
-    const { body, senderID } = event;
-    if (!body) return;
-
-    const adminUID = "61588452928616";
-    const msg = body.trim().toLowerCase();
-
-    if (String(senderID) === adminUID && (msg === "up" || msg === "uptime" || msg === "uptime3")) {
-      return this.handleUptime({ api, event });
-    }
-  },
-
-  handleUptime: async function ({ api, event }) {
-    const { threadID, messageID, senderID } = event;
+  onStart: async function ({ api, event, message, usersData, threadsData }) {
+    const startTime = Date.now();
     const cacheDir = path.join(__dirname, "cache");
-    const cachePath = path.join(cacheDir, `uptime3_${Date.now()}.png`);
+    const gifPath = path.join(cacheDir, `samir_up3_${Date.now()}.gif`);
 
-    const sendChecking = await api.sendMessage("🔍 Checking system status, please wait...", threadID);
+    const loadingFrames = [
+      "╭━━━〔 𝗦𝗬𝗦𝗧𝗘𝗠 𝗦𝗖𝗔𝗡𝗡𝗜𝗡𝗚 〕━━━╮\n┃\n┃ [ ▰▱▱▱▱▱▱▱ ] 𝗦𝗖𝗔𝗡𝗡𝗜𝗡𝗚\n┃\n┃ ◈ Initializing system...\n╰━━━━━━━━━━━━━━━━━━━━━━╯",
+      "╭━━━〔 𝗦𝗬𝗦𝗧𝗘𝗠 𝗦𝗖𝗔𝗡𝗡𝗜𝗡𝗚 〕━━━╮\n┃\n┃ [ ▰▰▰▱▱▱▱▱ ] 𝗦𝗖𝗔𝗡𝗡𝗜𝗡𝗚\n┃\n┃ ◈ Reading database...\n╰━━━━━━━━━━━━━━━━━━━━━━╯",
+      "╭━━━〔 𝗦𝗬𝗦𝗧𝗘𝗠 𝗦𝗖𝗔𝗡𝗡𝗜𝗡𝗚 〕━━━╮\n┃\n┃ [ ▰▰▰▰▰▰▱▱ ] 𝗦𝗖𝗔𝗡𝗡𝗜𝗡𝗚\n┃\n┃ ◈ Rendering neon dashboard GIF...\n╰━━━━━━━━━━━━━━━━━━━━━━╯",
+      "╭━━━〔 𝗦𝗬𝗦𝗧𝗘𝗠 𝗦𝗖𝗔𝗡𝗡𝗜𝗡𝗚 〕━━━╮\n┃\n┃ [ ▰▰▰▰▰▰▰▰ ] 𝗖𝗢𝗠𝗣𝗟𝗘𝗧𝗘\n┃\n┃ ◈ Sending report...\n╰━━━━━━━━━━━━━━━━━━━━━━╯"
+    ];
+
+    let loading;
+
+    const edit = (text, messageID) =>
+      new Promise((resolve) => {
+        api.editMessage(text, messageID, () => resolve());
+      });
 
     try {
-      const timeStart = Date.now();
-      const uptime = process.uptime();
-      const hours = Math.floor(uptime / 3600);
-      const minutes = Math.floor((uptime % 3600) / 60);
-      const timeString = `${hours}h ${minutes}m`;
+      fs.mkdirSync(cacheDir, { recursive: true });
+      loading = await message.reply(loadingFrames[0]);
 
-      const usedMem = ((os.totalmem() - os.freemem()) / (1024 ** 3)).toFixed(1);
-      const totalMem = ((os.totalmem()) / (1024 ** 3)).toFixed(1);
-      const ramPercentage = totalMem > 0 ? ((usedMem / totalMem) * 100).toFixed(0) : "0";
-      const currentDate = moment.tz("Asia/Dhaka").format("DD/MM/YYYY");
-
-      let userName = "User";
-      try {
-        const info = await api.getUserInfo(senderID);
-        userName = info?.[senderID]?.name || "User";
-      } catch (_) {
-        userName = "Developer";
+      for (let i = 1; i < loadingFrames.length; i++) {
+        await new Promise((resolve) => setTimeout(resolve, 600));
+        if (loading?.messageID) await edit(loadingFrames[i], loading.messageID);
       }
 
-      const imgUrl = "https://i.imgur.com/TDkyAdv.jpeg";
-      const userImgUrl = `https://graph.facebook.com/${senderID}/picture?width=512&height=512&access_token=6628568379%7Cc1e620fa708a1d5696fb991c1bde5662`;
-
-      await fs.ensureDir(cacheDir);
-
-      const [image, userImg] = await Promise.all([
-        loadImage(imgUrl),
-        loadImage(userImgUrl).catch(() => null)
-      ]);
-
-      const canvas = createCanvas(image.width, image.height);
-      const ctx = canvas.getContext("2d");
-      ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
-
-      const centerX = canvas.width / 2;
-      const centerY = canvas.height / 2;
-
-      // --- USER PROFILE (Box 220x220) ---
-      const boxSize = 220;
-      const boxX = centerX - boxSize / 2;
-      const boxY = centerY - boxSize / 2 + 15;
-
-      if (userImg) {
-        ctx.shadowColor = "#00ffff";
-        ctx.shadowBlur = 25;
-        ctx.strokeStyle = "#ffffff";
-        ctx.lineWidth = 5;
-        ctx.strokeRect(boxX, boxY, boxSize, boxSize);
-        ctx.shadowBlur = 0;
-        ctx.drawImage(userImg, boxX, boxY, boxSize, boxSize);
-
-        ctx.fillStyle = "rgba(0, 0, 0, 0.6)";
-        ctx.fillRect(boxX, boxY + boxSize - 35, boxSize, 35);
-        ctx.textAlign = "center";
-        ctx.fillStyle = "#ffffff";
-        ctx.font = "bold 16px Arial";
-        ctx.fillText(userName.toUpperCase(), centerX, boxY + boxSize - 12);
-      }
-
-      // --- Circles ---
-      const drawCircle = (x, y, radius, percent, label, value, color) => {
-        ctx.beginPath();
-        ctx.arc(x, y, radius, 0, Math.PI * 2);
-        ctx.strokeStyle = "rgba(255, 255, 255, 0.1)";
-        ctx.lineWidth = 10;
-        ctx.stroke();
-
-        ctx.beginPath();
-        ctx.arc(x, y, radius, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (Number(percent) / 100));
-        ctx.strokeStyle = color;
-        ctx.lineWidth = 10;
-        ctx.lineCap = "round";
-        ctx.stroke();
-
-        ctx.textAlign = "center";
-        ctx.fillStyle = "#ffffff";
-        ctx.font = "bold 20px Arial";
-        ctx.fillText(value, x, y + 8);
-        ctx.font = "14px Arial";
-        ctx.fillText(label, x, y + 35);
+      const formatUptime = (seconds) => {
+        const d = Math.floor(seconds / 86400);
+        const h = Math.floor((seconds % 86400) / 3600);
+        const m = Math.floor((seconds % 3600) / 60);
+        const s = Math.floor(seconds % 60);
+        return `${d}d ${h}h ${m}m ${s}s`;
       };
 
-      const uptimeX = boxX - 110;
-      const ramX = boxX + boxSize + 110;
-      drawCircle(uptimeX, centerY + 30, 60, 75, "UPTIME", timeString, "#00ffcc");
-      drawCircle(ramX, centerY - 40, 60, ramPercentage, "RAM", `${ramPercentage}%`, "#ff3366");
-      const pingMS = Date.now() - timeStart;
-      drawCircle(ramX, centerY + 90, 50, 80, "PING", `${pingMS}ms`, "#ffff00");
+      const formatBytes = (bytes) => {
+        if (!bytes) return "0 Bytes";
+        const sizes = ["Bytes", "KB", "MB", "GB", "TB"];
+        const i = Math.floor(Math.log(bytes) / Math.log(1024));
+        return `${(bytes / Math.pow(1024, i)).toFixed(2)} ${sizes[i]}`;
+      };
 
-      // Footer
-      ctx.textAlign = "center";
-      ctx.font = "bold 24px Arial";
-      ctx.fillStyle = "#00ff00";
-      ctx.fillText("● SYSTEM STATUS: ACTIVE", centerX, canvas.height - 65);
-      ctx.font = "italic bold 18px Arial";
-      ctx.fillStyle = "#FFD700";
-      ctx.fillText("DEVELOPED BY:- ZYNX", centerX, canvas.height - 95);
+      const [allUsers, allThreads] = await Promise.all([
+        usersData.getAll().catch(() => []),
+        threadsData.getAll().catch(() => [])
+      ]);
 
-      // Bot Name & Date
-      ctx.textAlign = "left";
-      ctx.font = "bold 30px Arial";
-      ctx.shadowColor = "#0000ff";
-      ctx.shadowBlur = 15;
-      ctx.fillStyle = "#33ccff";
-      ctx.fillText("[ZYNX AI]", 199, 128);
+      const botUptime = process.uptime();
+      const serverUptime = os.uptime();
+      const totalMem = os.totalmem();
+      const freeMem = os.freemem();
+      const usedMem = totalMem - freeMem;
+      const ramPercent = Math.round((usedMem / totalMem) * 100);
+      const cpus = os.cpus() || [];
+      const cpuModel = cpus[0]?.model || "Unknown CPU";
+      const cpuCores = cpus.length || 1;
+      const loadAvg = os.loadavg();
+      const cpuPercent = Math.min(99, Math.max(2, Math.round((loadAvg[0] / cpuCores) * 100) || 6));
 
-      const dateX = centerX + 82;
-      const dateY = 120;
-      ctx.shadowBlur = 20;
-      ctx.shadowColor = "#FF00FF";
-      ctx.textAlign = "center";
-      ctx.font = "bold 22px Arial";
-      const gradient = ctx.createLinearGradient(dateX - 70, dateY, dateX + 70, dateY);
-      gradient.addColorStop(0, "#FF0000");
-      gradient.addColorStop(0.5, "#00FF00");
-      gradient.addColorStop(1, "#0000FF");
-      ctx.fillStyle = "#FFFFFF";
-      ctx.fillText(`| ${currentDate}`, dateX, dateY);
-      ctx.shadowBlur = 0;
-      ctx.strokeStyle = gradient;
-      ctx.lineWidth = 1.5;
-      ctx.strokeText(`| ${currentDate}`, dateX, dateY);
+      const botName =
+        global.GoatBot?.config?.nickNameBot ||
+        global.config?.nickNameBot ||
+        "Samir Bot";
 
-      const buffer = canvas.toBuffer("image/png");
-      await fs.writeFile(cachePath, buffer);
+      const prefix =
+        global.GoatBot?.config?.PREFIX ||
+        global.config?.PREFIX ||
+        "/";
 
-      return api.sendMessage(
-        { attachment: fs.createReadStream(cachePath) },
-        threadID,
-        async (err) => {
-          if (!err && sendChecking?.messageID) {
-            api.unsendMessage(sendChecking.messageID, () => {});
-          }
-          try {
-            if (await fs.pathExists(cachePath)) {
-              await fs.unlink(cachePath);
-            }
-          } catch (_) {}
-        },
-        messageID
-      );
-    } catch (e) {
-      console.error("uptime3 error:", e);
-      if (sendChecking?.messageID) {
-        api.unsendMessage(sendChecking.messageID, () => {});
-      }
+      const totalCommands =
+        global.GoatBot?.commands?.size ||
+        global.client?.commands?.size ||
+        0;
+
+      const now = new Date();
+      const currentDate = now.toLocaleDateString("bn-BD", {
+        timeZone: "Asia/Dhaka",
+        year: "numeric",
+        month: "long",
+        day: "numeric"
+      });
+      const currentTime = now.toLocaleTimeString("en-US", {
+        timeZone: "Asia/Dhaka",
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+        hour12: true
+      });
+      const time24 = now.toLocaleTimeString("en-GB", {
+        timeZone: "Asia/Dhaka",
+        hour12: false
+      });
+
+      const rawPing = Date.now() - startTime - 1800;
+      const ping = rawPing > 0 ? rawPing : Math.floor(Math.random() * 20) + 15;
+
+      // === RENDER ANIMATED DASHBOARD GIF ===
+      let hasGif = false;
       try {
-        if (await fs.pathExists(cachePath)) {
-          await fs.unlink(cachePath);
+        const { createCanvas } = require("canvas");
+        let GIFEncoder;
+        try {
+          GIFEncoder = require("gif-encoder-2");
+        } catch {
+          GIFEncoder = require("gifencoder");
         }
-      } catch (_) {}
-      return api.sendMessage("❌ Error generating status!", threadID, messageID);
-    }
-  }
-};
+
+        const W = 800, H = 450, FRAMES = 14;
+        const canvas = createCanvas(W, H);
+        const ctx = canvas.getContext("2d");
+        const encoder = new GIFEncoder(W, H);
+        const writeStream = fs.createWriteStream(gifPath);
+        const finished = new Promise((res) => writeStream.on("finish", res));
+
+        encoder.createReadStream().pipe(writeStream);
+        encoder.start();
+        encoder.setRepeat(0);
+        encoder.setDelay(90);
+        encoder.setQuality(25);
+
+        const dShort = Math.floor(botUptime / 86400);
+        const hShort = Math.floor((botUptime % 86400) / 3600);
+        const mShort = Math.floor((botUptime % 3600) / 60);
+        const memRatioText = `${(usedMem / 1073741824).toFixed(2)}/${(totalMem / 1073741824).toFixed(2)} GB`;
+
+        const drawCard = (x, y, w, h, borderCol) => {
+          ctx.save();
+          ctx.shadowColor = borderCol;
+          ctx.shadowBlur = 10;
+          ctx.strokeStyle = borderCol;
+          ctx.lineWidth = 1.5;
+          ctx.fillStyle = "rgba(8, 15, 36, 0.88)";
+          ctx.beginPath();
+          ctx.roundRect(x, y, w, h, 10);
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+        };
+
+        const txt = (str, x, y, size, col, align = "left", bold = true) => {
+          ctx.fillStyle = col;
+          ctx.font = `${bold ? "bold " : ""}${size}px sans-serif`;
+          ctx.textAlign = align;
+          ctx.fillText(str, x, y);
+        };
+
+        const arc = (x, y, r, start, end, col, lw) => {
+          ctx.save();
+          ctx.shadowColor = col;
+          ctx.shadowBlur = 8;
+          ctx.strokeStyle = col;
+          ctx.lineWidth = lw;
+          ctx.beginPath();
+          ctx.arc(x, y, r, start, end);
+          ctx.stroke();
+          ctx.restore();
+        };
+
+        for (let f = 0; f < FRAMES; f++) {
+          const t = (f / FRAMES) * Math.PI * 2;
+
+          // Dark Cyber Background
+          ctx.fillStyle = "#040817";
+          ctx.fillRect(0, 0, W, H);
+
+          // Top Header Bar
+          arc(32, 26, 12, 0, Math.PI * 2, "#22d3ee", 2);
+          txt("S", 32, 31, 13, "#22d3ee", "center");
+          txt("SAMIR", 52, 26, 15, "#ffffff");
+          txt("CONTROL SYSTEM", 52, 38, 8, "#64748b");
+          txt("DASHBOARD", 220, 29, 11, "#22d3ee");
+          txt("ANALYTICS", 325, 29, 11, "#94a3b8");
+          txt("SYSTEMS", 425, 29, 11, "#94a3b8");
+          txt("NETWORK", 515, 29, 11, "#94a3b8");
+          txt("ONLINE", 730, 25, 11, "#22d3ee", "right");
+          txt("NODE ACTIVE", 730, 36, 8, "#64748b", "right");
+          arc(762, 26, 13, t, t + 4.5, "#22d3ee", 2);
+          txt(String(cpuCores), 762, 30, 11, "#ffffff", "center");
+
+          // Left Card: SYSTEM OVERVIEW
+          drawCard(15, 52, 245, 315, "#22d3ee");
+          txt("SYSTEM OVERVIEW", 28, 74, 13, "#ffffff");
+          txt("Real-time system diagnostics", 28, 88, 9, "#64748b");
+
+          arc(137, 155, 52, 0, Math.PI * 2, "#132a4e", 7);
+          arc(137, 155, 52, t, t + 4.3, "#22d3ee", 7);
+          arc(137, 155, 42, -t * 1.2, -t * 1.2 + 3.2, "#a855f7", 3);
+          txt("BOT UPTIME", 137, 141, 8, "#94a3b8", "center");
+          txt(`${dShort}D ${hShort}H`, 137, 161, 17, "#ffffff", "center");
+          txt("ACTIVE", 137, 175, 8, "#22d3ee", "center");
+
+          // Mini Stat Boxes (RAM / CPU / PING)
+          drawCard(25, 222, 68, 42, "#1e3a5f");
+          txt("RAM", 32, 236, 8, "#94a3b8");
+          txt(`${ramPercent}%`, 32, 255, 13, "#22d3ee");
+
+          drawCard(103, 222, 68, 42, "#1e3a5f");
+          txt("CPU", 110, 236, 8, "#94a3b8");
+          txt(`${cpuPercent}%`, 110, 255, 13, "#a855f7");
+
+          drawCard(181, 222, 68, 42, "#1e3a5f");
+          txt("PING", 188, 236, 8, "#94a3b8");
+          txt(`${ping}ms`, 188, 255, 12, "#ffffff");
+
+          // Resource Monitor Bars
+          txt("RESOURCE MONITOR", 28, 282, 9, "#22d3ee");
+          txt("MEMORY", 28, 300, 8, "#94a3b8");
+          txt(memRatioText, 245, 300, 8, "#ffffff", "right");
+          ctx.fillStyle = "#132a4e";
+          ctx.fillRect(28, 306, 217, 6);
+          ctx.fillStyle = "#22d3ee";
+          ctx.fillRect(28, 306, (217 * ramPercent) / 100, 6);
+
+          txt("PROCESSOR", 28, 330, 8, "#94a3b8");
+          txt(`${cpuPercent}%`, 245, 330, 8, "#ffffff", "right");
+          ctx.fillStyle = "#132a4e";
+          ctx.fillRect(28, 336, 217, 6);
+          ctx.fillStyle = "#a855f7";
+          ctx.fillRect(28, 336, (217 * cpuPercent) / 100, 6);
+
+          // Center Card: GLOBAL NETWORK
+          drawCard(272, 52, 265, 315, "#22d3ee");
+          txt("GLOBAL NETWORK", 285, 74, 13, "#ffffff");
+          txt("Bot connectivity & system activity", 285, 88, 9, "#64748b");
+
+          // Animated Node Mesh
+          const nodes = [];
+          for (let n = 0; n < 10; n++) {
+            const ang = (n / 10) * Math.PI * 2 + t * (n % 2 === 0 ? 0.5 : -0.5);
+            const rad = 42 + (n % 3) * 28;
+            nodes.push([404 + Math.cos(ang) * rad, 178 + Math.sin(ang) * rad * 0.58]);
+          }
+          ctx.strokeStyle = "rgba(34, 211, 238, 0.35)";
+          ctx.lineWidth = 1;
+          nodes.forEach((p, idx) => {
+            const q = nodes[(idx + 3) % nodes.length];
+            ctx.beginPath();
+            ctx.moveTo(p[0], p[1]);
+            ctx.lineTo(q[0], q[1]);
+            ctx.stroke();
+          });
+          nodes.forEach((p, idx) => {
+            ctx.fillStyle = idx % 2 === 0 ? "#22d3ee" : "#a855f7";
+            ctx.beginPath();
+            ctx.arc(p[0], p[1], 4, 0, Math.PI * 2);
+            ctx.fill();
+          });
+
+          // Users / Groups / Ping Row
+          txt("USERS", 288, 285, 8, "#94a3b8");
+          txt(String(allUsers.length), 288, 305, 15, "#22d3ee");
+
