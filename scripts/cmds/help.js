@@ -1,176 +1,122 @@
 const fs = require("fs-extra");
 const path = require("path");
-const https = require("https");
+const axios = require("axios");
+
+const VIDEO_URL = "https://files.catbox.moe/ynm14f.mp4";
+const VIDEO_PATH = path.join(__dirname, "cache", "help_video.mp4");
+const ADMIN_NAME = "Ry Samir";
+
+const ICONS = {
+  ai: "🤖", anime: "🌸", "box chat": "💬", economy: "💰", "fun & social": "🎉",
+  fun: "🎉", games: "🎮", game: "🎮", image: "🖼️", islamic: "🕌", love: "💖",
+  media: "🎵", owner: "👑", rank: "🏆", system: "⚙️", tools: "🛠️", tts: "🗣️",
+  utility: "🧰", info: "📊"
+};
+
+// downloads the video once and keeps it on disk
+async function downloadVideo() {
+  if (fs.existsSync(VIDEO_PATH)) return;
+  await fs.ensureDir(path.dirname(VIDEO_PATH));
+  const res = await axios.get(VIDEO_URL, { responseType: "arraybuffer", timeout: 60000 });
+  await fs.writeFile(VIDEO_PATH, res.data);
+}
+
+// menu text cache: rebuilt only when role, prefix or command count changes
+const menuCache = new Map();
+
+function buildMenu(role, prefix) {
+  const commands = global.GoatBot.commands;
+  const key = `${role}|${prefix}|${commands.size}`;
+  if (menuCache.has(key)) return menuCache.get(key);
+
+  const groups = {};
+  for (const [name, cmd] of commands) {
+    if (cmd.config.role > role) continue;
+    const cat = (cmd.config.category || "other").toLowerCase();
+    (groups[cat] = groups[cat] || []).push(name);
+  }
+
+  let body = "╭━━━━━〔 ✨ NX AI MENU ✨ 〕━━━━━╮\n┃\n";
+  let total = 0;
+  for (const cat of Object.keys(groups).sort()) {
+    const list = groups[cat].sort();
+    total += list.length;
+    body += `┣━━〔 ${ICONS[cat] || "📁"} ${cat.toUpperCase()} (${list.length}) 〕\n`;
+    body += `┃ ${list.map(n => `〘 ${n} 〙`).join(" ")}\n┃\n`;
+  }
+  body += "┣━━〔 📊 INFO 〕━━━━━━━━━━━━━┫\n┃\n";
+  body += `┃ 👑 Admin    : ${ADMIN_NAME}\n`;
+  body += `┃ 💠 Prefix    : ${prefix}\n`;
+  body += `┃ 📦 Commands  : ${total}\n`;
+  body += "╰━━━━━━━━━━━━━━━━━━━━━━━━━━╯\n";
+  body += `💡 Tip: ${prefix}help <command> for details`;
+
+  menuCache.clear();
+  menuCache.set(key, body);
+  return body;
+}
 
 module.exports = {
   config: {
     name: "help",
-    aliases: ["menu", "commands"],
-    version: "6.5",
-    author: "Zynx",
-    shortDescription: "Show all commands",
-    longDescription: "Show all commands in Zynx UI",
+    aliases: ["menu", "cmds"],
+    version: "3.1",
+    author: "NX",
+    countDown: 2,
+    role: 0,
+    description: { en: "Show the command menu with a video" },
     category: "system",
-    guide: "{pn}help [command name]"
+    guide: { en: "{pn} | {pn} <command>" }
   },
 
-  onStart: async function ({ message, args, prefix }) {
-    const allCommands = global.GoatBot.commands;
+  // runs once when the bot starts: pre-download the video
+  onLoad: async function () {
+    try { await downloadVideo(); } catch (e) { console.error("help video preload failed:", e.message); }
+  },
 
-    const fancyFont = (str) =>
-      str.replace(/[A-Za-z]/g, (c) => {
-        const map = {
-          A:"𝐀",B:"𝐁",C:"𝐂",D:"𝐃",E:"𝐄",F:"𝐅",G:"𝐆",H:"𝐇",
-          I:"𝐈",J:"𝐉",K:"𝐊",L:"𝐋",M:"𝐌",N:"𝐍",O:"𝐎",P:"𝐏",
-          Q:"𝐐",R:"𝐑",S:"𝐒",T:"𝐓",U:"𝐔",V:"𝐕",W:"𝐖",X:"𝐗",
-          Y:"𝐘",Z:"𝐙",
-          a:"𝐚",b:"𝐛",c:"𝐜",d:"𝐝",e:"𝐞",f:"𝐟",g:"𝐠",h:"𝐡",
-          i:"𝐢",j:"𝐣",k:"𝐤",l:"𝐥",m:"𝐦",n:"𝐧",o:"𝐨",p:"𝐩",
-          q:"𝐪",r:"𝐫",s:"𝐬",t:"𝐭",u:"𝐮",v:"𝐯",w:"𝐰",x:"𝐱",
-          y:"𝐲",z:"𝐳"
-        };
-        return map[c] || c;
-      });
+  onStart: async function ({ message, args, event, role }) {
+    const prefix = global.utils.getPrefix(event.threadID) || global.GoatBot.config.prefix;
 
-    const categoryFont = (str) =>
-      str.split("").map(c => {
-        const map = {
-          A:"𝐀",B:"𝐁",C:"𝐂",D:"𝐃",E:"𝐄",F:"𝐅",G:"𝐆",H:"𝐇",
-          I:"𝐈",J:"𝐉",K:"𝐊",L:"𝐋",M:"𝐌",N:"𝐍",O:"𝐎",P:"𝐏",
-          Q:"𝐐",R:"𝐑",S:"𝐒",T:"𝐓",U:"𝐔",V:"𝐕",W:"𝐖",X:"𝐗",
-          Y:"𝐘",Z:"𝐙"
-        };
-        return map[c] || c;
-      }).join("");
-
-    const cleanCategoryName = (text) =>
-      text ? text.toLowerCase() : "others";
-
+    // ---------- /help <command> ----------
     if (args[0]) {
-      const cmdName = args[0].toLowerCase();
-      const cmd =
-        allCommands.get(cmdName) ||
-        [...allCommands.values()].find(c =>
-          c.config.aliases?.includes(cmdName)
-        );
+      const name = args[0].toLowerCase();
+      const commands = global.GoatBot.commands;
+      const cmd = commands.get(name) || commands.get(global.GoatBot.aliases.get(name));
+      if (!cmd) return message.reply(`❌ Command "${name}" not found.`);
 
-      if (!cmd)
-        return message.reply(
-`╭━━━━━━━━━━━━━━━━━━╮
-   𝐙𝐘𝐍𝐗 • 𝐒𝐘𝐒𝐓𝐄𝐌
-╰━━━━━━━━━━━━━━━━━━╯
+      const c = cmd.config;
+      const desc = typeof c.description === "object" ? (c.description.en || "") : (c.description || "");
+      let guide = c.guide ? (c.guide.en || c.guide) : "";
+      if (typeof guide === "string") guide = guide.replace(/\{pn\}/g, prefix + c.name);
+      const roleText = ["Everyone", "Group admin", "Bot admin"][c.role] || "Everyone";
 
-✘ ${fancyFont(`Command '${cmdName}' not found!`)}
-➤ Try ${prefix}help to view all commands`
-        );
-
-      const usage = typeof cmd.config.guide === "string"
-        ? cmd.config.guide.replace("{pn}", cmd.config.name)
-        : cmd.config.name;
-
-      const infoMsg =
-`╭━━━━━━━━━━━━━━━━━━╮
-   ✧ 𝐙𝐘𝐍𝐗 𝐂𝐌𝐃 𝐈𝐍𝐅𝐎 ✧
-╰━━━━━━━━━━━━━━━━━━╯
-
-❖ Name      : ${fancyFont(cmd.config.name)}
-❖ Aliases   : ${cmd.config.aliases?.join(", ") || "None"}
-❖ Category  : ${categoryFont((cmd.config.category || "Others").toUpperCase())}
-❖ Version   : v${cmd.config.version || "1.0"}
-❖ Author    : ${cmd.config.author || "Unknown"}
-
-╭─────〔 𝐔𝐒𝐀𝐆𝐄 〕─────╮
-  ${prefix}${usage}
-╰━━━━━━━━━━━━━━━━━━╯
-
-✧ Description:
-${cmd.config.longDescription || cmd.config.shortDescription || "No description"}
-
-⌁ 𝐏𝐎𝐖𝐄𝐑𝐄𝐃 𝐁𝐘 𝐙𝐘𝐍𝐗`;
-
-      return message.reply(infoMsg);
+      return message.reply(
+        `╭──── 📖 ${c.name.toUpperCase()} ────╮\n` +
+        `┃ 📝 ${desc || "No description"}\n` +
+        `┃ 📂 Category: ${c.category || "n/a"}\n` +
+        `┃ 🔁 Aliases: ${(c.aliases || []).join(", ") || "none"}\n` +
+        `┃ ⏱️ Cooldown: ${c.countDown || 1}s\n` +
+        `┃ 🔐 Role: ${roleText}\n` +
+        `┃ 💡 Usage: ${guide || prefix + c.name}\n` +
+        `╰──────────────────╯`
+      );
     }
 
-    const categories = {};
+    // ---------- main menu ----------
+    const body = buildMenu(role, prefix);
 
-    for (const [name, cmd] of allCommands) {
-      const cat = cleanCategoryName(cmd.config.category);
-      if (!categories[cat]) categories[cat] = [];
-      categories[cat].push(name);
-    }
-
-    let msg =
-`╭━━━━━━━━━━━━━━━━━━╮
-     ✧ 𝐙𝐘𝐍𝐗 𝐌𝐄𝐍𝐔 ✧
-╰━━━━━━━━━━━━━━━━━━╯
-
-❖ Prefix  : ${prefix}
-❖ Commands: ${allCommands.size}
-❖ System  : 𝐙𝐘𝐍𝐗
-
-`;
-
-    for (const cat of Object.keys(categories).sort()) {
-      const catTitle = categoryFont(cat.toUpperCase());
-
-      msg += `╭─────〔 ${catTitle} 〕─────╮\n`;
-
-      for (const cmdName of categories[cat].sort()) {
-        msg += `  ⌁ ${fancyFont(cmdName)}\n`;
+    // video is on disk: send everything instantly
+    if (fs.existsSync(VIDEO_PATH)) {
+      try {
+        return await message.reply({ body, attachment: fs.createReadStream(VIDEO_PATH) });
+      } catch (e) {
+        console.error("help send failed:", e.message);
+        return message.reply(body);
       }
-
-      msg += `╰━━━━━━━━━━━━━━━━━━╯\n`;
     }
 
-    msg += `
-╭━━━━━━━━━━━━━━━━━━╮
-⌁ ${prefix}help <command>
-⌁ 𝐙𝐘𝐍𝐗 AI
-╰━━━━━━━━━━━━━━━━━━╯`;
-
-    const gifURLs = [
-      "https://i.imgur.com/Xw6JTfn.gif",
-      "https://i.imgur.com/mW0yjZb.gif",
-      "https://i.imgur.com/KQBcxOV.gif"
-    ];
-
-    const randomGifURL =
-      gifURLs[Math.floor(Math.random() * gifURLs.length)];
-
-    const gifFolder = path.join(__dirname, "cache");
-
-    if (!fs.existsSync(gifFolder))
-      fs.mkdirSync(gifFolder, { recursive: true });
-
-    const gifName = path.basename(randomGifURL);
-    const gifPath = path.join(gifFolder, gifName);
-
-    if (!fs.existsSync(gifPath))
-      await downloadGif(randomGifURL, gifPath);
-
-    return message.reply({
-      body: msg,
-      attachment: fs.createReadStream(gifPath)
-    });
+    // video not cached yet: send the menu right away, download for next time
+    downloadVideo().catch(() => {});
+    return message.reply(body);
   }
 };
-
-function downloadGif(url, dest) {
-  return new Promise((resolve, reject) => {
-    const file = fs.createWriteStream(dest);
-
-    https.get(url, (res) => {
-      if (res.statusCode !== 200) {
-        fs.unlink(dest, () => {});
-        return reject(new Error(`HTTP ${res.statusCode}`));
-      }
-
-      res.pipe(file);
-
-      file.on("finish", () => file.close(resolve));
-    }).on("error", (err) => {
-      fs.unlink(dest, () => {});
-      reject(err);
-    });
-  });
-}
